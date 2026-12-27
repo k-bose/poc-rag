@@ -1,7 +1,9 @@
 # PoC Spec — Case Library RAG (TARANG-AI Module 2)
 
-> **Status: SPEC — NOT APPROVED.** Do not write implementation code from this doc
-> until the owner explicitly approves. We are in spec-development mode.
+> **Status: SPEC — APPROVED (2026-12-27).** Approved after the grilling session;
+> every decision from that session is merged below and in the decision log (§13).
+> Agent-facing build specs live in `spec/00`–`spec/07` (+ `spec/99-decision-log.md`);
+> this document remains the owner's reference for the *why* behind each choice.
 >
 > Last updated: 2026-12-27
 > Authors: agent (draft) + k-bose (decisions, in §13 decision log)
@@ -85,7 +87,7 @@ library. The notice distributes its responsibilities across three roles:
 
 ### 4.1 Vector DB → **LanceDB** (embedded, in-process)
 
-Researched 2026 embedded-vector-store comparisons (web, Dec 2027 session):
+Researched 2026 embedded-vector-store comparisons (web, Dec 2026 session):
 tier lists, measured benchmarks (100k-vector recall/latency studies), and
 vendor status.
 
@@ -160,6 +162,15 @@ prompt; the model is instructed to answer from them and cite by uid.
 6. k is a config constant (`RETRIEVAL_K`), tunable after eval numbers; not an
    architectural decision.
 
+**Similarity threshold (decided 2026-12-27):** retrieval also drops any of the
+top-k cases whose cosine similarity is below `RETRIEVAL_MIN_SCORE` (default
+**0.30**; `config.py` + `.env` + live WebUI slider, 0–1 step 0.05). If zero
+cases survive, the app returns a canned *"No relevant case in the library for
+this query."* reply **without calling the LLM**. The default is a starting
+point, not a calibrated value — the slider exists so the right value can be
+found live; a calibrated threshold (needs a labeled relevant/irrelevant query
+set) is a roadmap item.
+
 The `approved` filter *is* the sign-off-gate demo: every ingested record
 starts `approved` (public data); the demo flips one to `pending` and shows it
 drop out of retrieval.
@@ -169,25 +180,33 @@ drop out of retrieval.
 Prompt template: system = "medical case-library assistant; answer only from
 the provided case excerpts; cite case IDs as [uid]"; user = question +
 numbered case excerpts (uid, indication, findings, impression). Model:
-Qwen4-35B-A3B @ 8083, low temperature. No RAG framework (LangChain etc.) —
+Qwen4-35B-A3B @ 8083. Generation params (decided 2026-12-27):
+`temperature=0.1`, `max_tokens=512` as config constants — chosen by use-case
+(grounded, citation-bearing answers → low randomness; 2–5 sentence answers →
+bounded length), verified empirically during the eval run. No
+reasoning/thinking mode. No RAG framework (LangChain etc.) —
 plain `openai` Python client + ~100 lines; fewer deps, easier to explain.
 
 ### 4.7 Evaluation → **hit-rate@3** on a gold question set
 
 - `eval/test_questions.json`: ~15 questions, each with gold `uid`s (hand-picked
   from the 50 ingested, using MeSH labels to construct questions the corpus
-  must answer).
+  must answer). **Authoring method (decided 2026-12-27):** written at build
+  time from the *actual* ingested texts — label-driven (via MeSH) and
+  content-driven — never before ingest, never from assumptions; each question
+  ties to rows that actually contain the answer.
+- `eval/demo_incremental.json`: one +20 demo question, authored from cases
+  51–70 after the second ingest (unanswerable before, answered after).
 - `eval.py` runs retrieval only (no LLM cost), writes `eval/results.json`:
   hit-rate@3, per-question misses. Number quoted in README.
 - Kept deliberately simple; LLM-as-judge faithfulness scoring is a roadmap item.
 
 ### 4.8 Naming
 
-Repo stays `poc-rag`. **App/package name: not yet decided by owner.**
-Working proposal: package `caselibrary`, app header "Case Library RAG —
-TARANG-AI Module 2 PoC". The owner asked where a project name would even be
-used (package dir, README title, Gradio header, Docker image name) — answer:
-those four places, and it can be renamed cheaply before the UI exists.
+Repo stays `poc-rag`. **App/package name: `caselibrary`** (confirmed
+2026-12-27). Used in exactly four places: package dir, README title, Gradio
+header ("Case Library RAG — TARANG-AI Module 2 PoC"), future Docker image
+name.
 
 ### 4.9 Deliberately OUT of scope (README roadmap section)
 
@@ -197,6 +216,36 @@ those four places, and it can be renamed cheaply before the UI exists.
 - Multi-user auth, roles, real sign-off workflow UI
 - Image retrieval / multimodal search (Lance headroom noted)
 - Docker Compose (optional stretch only if time remains)
+
+### 4.10 Ingest re-run semantics → **Option A: full re-run, idempotent upsert**
+
+`--count N` always means "process the first N uids in frozen order": re-read,
+re-embed, and upsert all N. Re-runs are idempotent (deterministic embeddings →
+identical vectors; upsert merges on `uid`). The corpus never shrinks; the only
+"removal" mechanism is the `status` toggle. Option B (delta ingest skipping
+already-indexed uids) was considered and rejected for simplicity — the ~50
+duplicate embeddings cost seconds on CPU.
+
+### 4.11 Embedded text template (fixed 2026-12-27)
+
+One document per report; labeled sections; **null/empty lines skipped**:
+
+```
+Indication: {indication}
+Comparison: {comparison}
+Findings: {findings}
+Impression: {impression}
+MeSH: {MeSH string, verbatim semicolon-joined}
+```
+
+The `Problems` column is deliberately unused.
+
+### 4.12 Missing-field handling (verified null rates 2026-12-27)
+
+`findings` null 514/3,851 (13.3%), `comparison` 1,166 (30.3%), `indication`
+86 (2.2%), `impression` 31 (0.8%); no empty strings, only nulls. Rule: skip
+null lines in the template; **skip the row entirely** (logged warning) if
+*both* `findings` and `impression` are null.
 
 ## 5. Architecture
 
@@ -243,7 +292,8 @@ flowchart TD
 | Initial ingest | `python -m caselibrary.ingest --count 50` | indexes first 50 uids |
 | Incremental demo | `python -m caselibrary.ingest --count 70` | upserts next 20 |
 
-Record schema in LanceDB: `uid (str, pk)`, `text (str)`, `mesh (list[str])`,
+Record schema in LanceDB: `uid (int64, pk)` (dataset uids are int64,
+sequential 1–3,851 — decided 2026-12-27), `text (str)`, `mesh (list[str])`,
 `indication`, `findings`, `impression` (str), `status (str: approved|pending)`,
 `vector (768-dim f32)`.
 
@@ -252,7 +302,8 @@ Record schema in LanceDB: `uid (str, pk)`, `text (str)`, `mesh (list[str])`,
 ```
 poc-rag/
 ├── README.md               # CV artifact: problem, decisions, runbook, eval numbers
-├── docs/PoC.md             # this spec
+├── docs/PoC.md             # this spec (owner's reference: the *why*)
+├── spec/                   # agent-facing build specs: 00-overview … 07-build-timeline, 99-decision-log
 ├── tarang-ai-vacancy-notice-2026-12-04.md
 ├── pyproject.toml          # uv-managed
 ├── .env.example            # LLM_BASE_URL=http://localhost:8083/v1, LLM_API_KEY=llama,
@@ -268,7 +319,8 @@ poc-rag/
 │   ├── rag.py
 │   └── eval.py
 ├── app.py                  # Gradio: chat + source panel + "ingest +20" button + status toggle
-└── eval/test_questions.json
+├── eval/test_questions.json
+└── eval/demo_incremental.json
 ```
 
 Dependencies (proposed): `pyarrow`, `pandas`, `sentence-transformers`,
@@ -278,17 +330,22 @@ Dependencies (proposed): `pyarrow`, `pandas`, `sentence-transformers`,
 
 ### 8.1 What the WebUI is (decided 2026-12-27)
 
-One local web app (`app.py`, served at localhost:7860) with four components:
+One local web app (`app.py`, served at localhost:7860), **`gr.Blocks` layout**
+(ChatInterface cannot render interactive accordions inside chat bubbles —
+decided 2026-12-27), with six components:
 
-1. **Chat panel** — question → answer with `[uid]` citations; each citation
-   expandable (accordion) to show the source case text (indication / findings
-   / impression + MeSH labels).
-2. **"Ingest +20" button** — runs incremental ingest (count 50 → 70) with
-   progress feedback; new cases immediately retrievable after.
-3. **Case browser** — table of indexed cases (uid, MeSH, status, findings
+1. **Chat panel** — question → answer with `[uid]` citations.
+2. **Sources panel** — the retrieved cases as expandable accordions (uid,
+   indication / findings / impression + MeSH labels), refreshed per answer.
+3. **"Ingest +20" button** — runs incremental ingest (count 50 → 70) with
+   progress feedback; new cases immediately retrievable after; disables itself
+   after success (label → "Ingested (70)").
+4. **Case browser** — table of indexed cases (uid, MeSH, status, findings
    excerpt) with a per-row status toggle `approved ↔ pending` — the live
    sign-off-gate demo.
-4. **Status line** — indexed-case count, embedding model, LLM endpoint/model.
+5. **Threshold slider** — `RETRIEVAL_MIN_SCORE`, 0–1 step 0.05, default 0.30,
+   applied per query — the live relevance-gate demo.
+6. **Status line** — indexed-case count, embedding model, LLM endpoint/model.
 
 ### 8.2 Out of scope (README roadmap)
 
@@ -334,16 +391,18 @@ One local web app (`app.py`, served at localhost:7860) with four components:
 
 ## 10. Open questions — status (updated 2026-12-27)
 
-1. **Spec approval**: 50/20 split ✅ approved. k=3 ✅ accepted after
-   explanation (§4.5). Gradio ✅ decided after WebUI scope was defined (§8).
-   Package name: working proposal `caselibrary` stands (no objection raised —
-   confirm at build start). **Overall spec: pending final approval.**
+1. **Spec approval**: ✅ **APPROVED 2026-12-27** after the grilling session —
+   all decisions (text template §4.11, ingest Option A §4.10, threshold +
+   slider §4.5, generation params §4.6, eval authoring §4.7, package name
+   `caselibrary` §4.8, gr.Blocks layout §8, commit policy below) merged into
+   this doc and the `spec/` series. **Overall spec: approved.**
 2. **Model id at :8083**: ✅ confirmed via `/v1/models` → **`Qwen4-35B-A3B`**
    (llama.cpp, GGUF Q4_K-Medium, 65K ctx, multimodal input capable).
    `.env` gets `LLM_MODEL=Qwen4-35B-A3B`.
-3. **Committing artifacts**: deferred — LanceDB data dir and model weights
-   stay local for now; commit decision later. (`frozen_uids.json` commits
-   either way.)
+3. **Committing artifacts**: ✅ resolved 2026-12-27 — commit code, README,
+   `docs/`, `spec/`, `data/frozen_uids.json`, `eval/*.json` (incl.
+   `results.json`), `.env.example`; `.gitignore` = `data/lancedb/`, `.env`,
+   `.venv/`, `__pycache__/`; model weights + LanceDB data dir never commit.
 4. **Docker**: out of scope for now. Docker image gets built **after** the
    working pipeline exists (owner).
 
@@ -351,6 +410,11 @@ One local web app (`app.py`, served at localhost:7860) with four components:
 
 - Host: Linux; repo at `/mnt/hdd-r0/Projects/poc-rag`; git remote
   `http://100.96.35.15/k-bose/poc-rag.git` (self-hosted GitLab).
+- Dataset verified 2026-12-27: 5 shards, exactly 3,851 rows; `uid` is
+  **int64, sequential 1–3,851, unique**; nulls — findings 13.3%, comparison
+  30.3%, indication 2.2%, impression 0.8%; `MeSH` is a semicolon-joined
+  string; `XXXX` de-identification masking visible in text; image binaries
+  ~300KB each (never read at ingest).
 - GPU: NVIDIA RTX 3090 24GB (VRAM often occupied by other workloads — owner
   manages/clears it; PoC needs **no** GPU: embeddings on CPU, LLM on the
   llama.cpp servers).
@@ -390,3 +454,15 @@ One local web app (`app.py`, served at localhost:7860) with four components:
 | 2026-12-27 | `LLM_MODEL=Qwen4-35B-A3B` confirmed via :8083 `/v1/models` | agent |
 | 2026-12-27 | LanceDB dir + model weights stay local for now; commit decision deferred | owner |
 | 2026-12-27 | Docker out of scope until pipeline works; image build comes after | owner |
+| 2026-12-27 | Text template fixed: 5 labeled sections incl. Comparison; MeSH verbatim; null lines skipped; Problems unused (§4.11) | owner |
+| 2026-12-27 | Ingest re-run = Option A: full re-run of first N, idempotent upsert; delta ingest rejected for simplicity (§4.10) | owner |
+| 2026-12-27 | Retrieval guard = score threshold in code: RETRIEVAL_MIN_SCORE default 0.30, .env + WebUI slider, zero survivors → canned reply, no LLM call (§4.5) | owner |
+| 2026-12-27 | Generation params pinned: temperature=0.1, max_tokens=512; verified empirically at build time (§4.6) | owner, after method explained |
+| 2026-12-27 | WebUI = gr.Blocks with separate Sources panel (ChatInterface can't do in-bubble accordions) (§8) | agent + owner |
+| 2026-12-27 | Commit policy: data/lancedb/ + weights never commit; .gitignore = data/lancedb/, .env, .venv/, __pycache__/ (§10.3) | owner |
+| 2026-12-27 | Eval gold questions authored at build time from actual ingested texts; +20 demo question in eval/demo_incremental.json (§4.7) | owner, after explanation |
+| 2026-12-27 | uid = int64 everywhere (dataset fact: sequential 1–3,851); §6 schema corrected | agent (fact) + owner |
+| 2026-12-27 | Package name `caselibrary` confirmed (§4.8) | owner |
+| 2026-12-27 | Spec structure: docs/PoC.md = owner doc (the *why*); spec/00–07 + 99-decision-log = agent-facing build specs (the *what/how*) | owner |
+| 2026-12-27 | **Spec APPROVED** | owner |
+| 2026-12-27 | Test policy: unit/integration tests planned per spec; owner reviews tests before implementation; tests are the agent's steering wheel (objective pass/fail), not just QA | owner |
