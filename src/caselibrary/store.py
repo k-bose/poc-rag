@@ -97,7 +97,7 @@ class CaseStore:
         return hits
 
     def list_cases(self) -> list[CaseRecord]:
-        return [CaseRecord(**row) for row in self._table.to_lance().to_pylist()]
+        return [CaseRecord(**row) for row in self._table.to_lance().to_table().to_pylist()]
 
     def set_status(self, uid: int, status: str) -> None:
         if status not in {"approved", "pending"}:

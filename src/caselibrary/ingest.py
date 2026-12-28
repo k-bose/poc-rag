@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from .embedder import embed
+from .store import CaseRecord, CaseStore
+
 DEFAULT_DATA_DIR = "/mnt/hdd-r0/plaksha-confai26/data/open-i"
 FROZEN_PATH = Path(__file__).resolve().parents[2] / "data" / "frozen_uids.json"
 ROW_COLUMNS = ["uid", "MeSH", "indication", "comparison", "findings", "impression"]
@@ -46,17 +49,17 @@ def build_text(row):
 
 
 def build_record(uid, row, text, vector):
-    return {
-        "uid": uid,
-        "text": text,
-        "mesh": [t.strip() for t in row["MeSH"].split(";")],
-        "indication": row["indication"],
-        "comparison": row["comparison"],
-        "findings": row["findings"],
-        "impression": row["impression"],
-        "status": "approved",
-        "vector": vector,
-    }
+    return CaseRecord(
+        uid=uid,
+        text=text,
+        mesh=[t.strip() for t in row["MeSH"].split(";")],
+        indication=row["indication"],
+        comparison=row["comparison"],
+        findings=row["findings"],
+        impression=row["impression"],
+        status="approved",
+        vector=vector,
+    )
 
 
 def main(argv=None) -> int:
@@ -81,7 +84,17 @@ def main(argv=None) -> int:
         pairs.append((uid, text))
     print(f"built {len(pairs)} texts ({len(uids) - len(pairs)} skipped)")
 
-    # next: batch embed → build records → upsert → summary
+    vectors = embed([text for _, text in pairs])
+    records = [
+        build_record(uid, rows[uid], text, vectors[i].tolist())
+        for i, (uid, text) in enumerate(pairs)
+    ]
+
+    store = CaseStore()
+    store.upsert_cases(records)
+
+    print(f"ingested {len(uids)} uids → {len(records)} records ({len(uids) - len(records)} skipped); table size = {store.count()}")
+    return 0
     return 0
 
 
