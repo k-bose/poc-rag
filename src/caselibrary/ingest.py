@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -27,6 +28,23 @@ def load_rows(data_dir, uids):
     return rows
 
 
+def build_text(row):
+    if row["findings"] is None and row["impression"] is None:
+        return None
+    lines = []
+    for label, key in [
+        ("Indication", "indication"),
+        ("Comparison", "comparison"),
+        ("Findings", "findings"),
+        ("Impression", "impression"),
+    ]:
+        value = row[key]
+        if value:
+            lines.append(f"{label}: {value}")
+    lines.append(f"MeSH: {row['MeSH']}")
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="caselibrary.ingest")
     parser.add_argument("--count", type=int, required=True, help="first N frozen uids to ingest")
@@ -40,7 +58,19 @@ def main(argv=None) -> int:
     rows = load_rows(data_dir, uids)
     print(f"loaded {len(rows)} rows from {data_dir}")
 
-    # next: build texts → batch embed → upsert → summary
+    texts = []
+    for uid in uids:
+        text = build_text(rows[uid])
+        if text is None:
+            print(f"skipped uid={uid}: no findings and no impression", file=sys.stderr)
+            continue
+        texts.append(text)
+    print(f"built {len(texts)} texts ({len(uids) - len(texts)} skipped)")
+    print(texts[0])
+    print("---")
+    print(texts[1])
+
+    # next: batch embed → upsert → summary
     return 0
 
 
