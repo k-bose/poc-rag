@@ -77,6 +77,8 @@ def main(argv=None) -> int:
 
     pairs = []  # (uid, text) — kept paired so vectors[i] maps to pairs[i]
     for uid in uids:
+        if uid not in rows:
+            raise ValueError(f"frozen uid {uid} not found in parquet shards")
         text = build_text(rows[uid])
         if text is None:
             print(f"skipped uid={uid}: no findings and no impression", file=sys.stderr)
@@ -94,7 +96,6 @@ def main(argv=None) -> int:
     store.upsert_cases(records)
 
     print(f"ingested {len(uids)} uids → {len(records)} records ({len(uids) - len(records)} skipped); table size = {store.count()}")
-    return 0
     return 0
 
 

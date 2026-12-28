@@ -77,7 +77,6 @@ class CaseStore:
             self._table.search(query_vector)
             .metric("cosine")
             .where(f"status = '{status}'")
-            .limit(k)
             .to_list()
         )
         hits = [
@@ -94,7 +93,7 @@ class CaseStore:
             if 1.0 - row["_distance"] >= min_score
         ]
         hits.sort(key=lambda h: h.score, reverse=True)
-        return hits
+        return hits[:k]
 
     def list_cases(self) -> list[CaseRecord]:
         return [CaseRecord(**row) for row in self._table.to_lance().to_table().to_pylist()]
