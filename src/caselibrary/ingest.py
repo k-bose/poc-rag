@@ -45,6 +45,20 @@ def build_text(row):
     return "\n".join(lines)
 
 
+def build_record(uid, row, text, vector):
+    return {
+        "uid": uid,
+        "text": text,
+        "mesh": [t.strip() for t in row["MeSH"].split(";")],
+        "indication": row["indication"],
+        "comparison": row["comparison"],
+        "findings": row["findings"],
+        "impression": row["impression"],
+        "status": "approved",
+        "vector": vector,
+    }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="caselibrary.ingest")
     parser.add_argument("--count", type=int, required=True, help="first N frozen uids to ingest")
@@ -66,11 +80,8 @@ def main(argv=None) -> int:
             continue
         texts.append(text)
     print(f"built {len(texts)} texts ({len(uids) - len(texts)} skipped)")
-    print(texts[0])
-    print("---")
-    print(texts[1])
 
-    # next: batch embed → upsert → summary
+    # next: batch embed → build records → upsert → summary
     return 0
 
 
