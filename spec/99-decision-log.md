@@ -38,3 +38,5 @@
 | 2026-12-27 | **Spec APPROVED** | owner |
 | 2026-12-27 | Test policy: unit/integration tests planned per spec; owner reviews tests before implementation; tests are the agent's steering wheel (objective pass/fail), not just QA | owner |
 | 2026-12-28 | WebUI binds `server_name="0.0.0.0"` (not 127.0.0.1) so the demo is reachable from other machines on the network, e.g. a laptop projecting the interview | owner |
+| 2026-12-28 | Environment management = pip + `pyproject.toml` (`pip install -e .`), not uv as originally specced | owner (pip already in use on the build host) |
+| 2026-12-28 | `pylance` added to deps (beyond spec's `lancedb`) — required by `store.list_cases()` at runtime | agent (fact) + owner |
