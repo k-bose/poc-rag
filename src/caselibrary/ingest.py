@@ -72,14 +72,14 @@ def main(argv=None) -> int:
     rows = load_rows(data_dir, uids)
     print(f"loaded {len(rows)} rows from {data_dir}")
 
-    texts = []
+    pairs = []  # (uid, text) — kept paired so vectors[i] maps to pairs[i]
     for uid in uids:
         text = build_text(rows[uid])
         if text is None:
             print(f"skipped uid={uid}: no findings and no impression", file=sys.stderr)
             continue
-        texts.append(text)
-    print(f"built {len(texts)} texts ({len(uids) - len(texts)} skipped)")
+        pairs.append((uid, text))
+    print(f"built {len(pairs)} texts ({len(uids) - len(pairs)} skipped)")
 
     # next: batch embed → build records → upsert → summary
     return 0
