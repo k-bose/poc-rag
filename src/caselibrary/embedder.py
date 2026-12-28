@@ -1,6 +1,4 @@
-import os
-
-DEFAULT_EMBED_MODEL = "sentence-transformers/embeddinggemma-300m-medical"
+from . import config as cfg
 
 _MODEL = None
 
@@ -10,8 +8,7 @@ def get_model():
     if _MODEL is None:
         from sentence_transformers import SentenceTransformer
 
-        name = os.environ.get("EMBED_MODEL") or DEFAULT_EMBED_MODEL
-        _MODEL = SentenceTransformer(name, device="cpu")
+        _MODEL = SentenceTransformer(cfg.EMBED_MODEL, device="cpu")
     return _MODEL
 
 

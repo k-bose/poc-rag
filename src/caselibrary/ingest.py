@@ -1,15 +1,14 @@
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from . import config as cfg
 from .embedder import embed
 from .store import CaseRecord, CaseStore
 
-DEFAULT_DATA_DIR = "/mnt/hdd-r0/plaksha-confai26/data/open-i"
 FROZEN_PATH = Path(__file__).resolve().parents[2] / "data" / "frozen_uids.json"
 ROW_COLUMNS = ["uid", "MeSH", "indication", "comparison", "findings", "impression"]
 
@@ -67,7 +66,7 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, required=True, help="first N frozen uids to ingest")
     args = parser.parse_args(argv)
 
-    data_dir = os.environ.get("OPENI_DATA_DIR") or DEFAULT_DATA_DIR
+    data_dir = cfg.OPENI_DATA_DIR
 
     uids = load_frozen_uids()[: args.count]
     print(f"ingesting first {len(uids)} frozen uids")
