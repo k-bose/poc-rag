@@ -37,3 +37,4 @@
 | 2026-12-27 | Spec structure: docs/PoC.md = owner doc (the *why*); spec/00–07 + 99-decision-log = agent-facing build specs (the *what/how*) | owner |
 | 2026-12-27 | **Spec APPROVED** | owner |
 | 2026-12-27 | Test policy: unit/integration tests planned per spec; owner reviews tests before implementation; tests are the agent's steering wheel (objective pass/fail), not just QA | owner |
+| 2026-12-28 | WebUI binds `server_name="0.0.0.0"` (not 127.0.0.1) so the demo is reachable from other machines on the network, e.g. a laptop projecting the interview | owner |
