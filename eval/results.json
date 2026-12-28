@@ -1,0 +1,243 @@
+{
+  "file": "/mnt/hdd-r0/Projects/poc-rag/eval/test_questions.json",
+  "k": 3,
+  "min_score": 0.3,
+  "hit_rate": 0.8,
+  "total": 15,
+  "hits": 12,
+  "per_question": [
+    {
+      "id": 1,
+      "question": "Which cases show pleural effusion?",
+      "retrieved_uids": [
+        546,
+        722,
+        3598
+      ],
+      "gold_uids": [
+        379,
+        546
+      ],
+      "hit": true
+    },
+    {
+      "id": 2,
+      "question": "Which cases show cardiomegaly?",
+      "retrieved_uids": [
+        2741,
+        2161,
+        722
+      ],
+      "gold_uids": [
+        379,
+        1233,
+        2544
+      ],
+      "hit": false
+    },
+    {
+      "id": 3,
+      "question": "Are there cases with emphysema?",
+      "retrieved_uids": [
+        1092,
+        2744,
+        2264
+      ],
+      "gold_uids": [
+        3468
+      ],
+      "hit": false
+    },
+    {
+      "id": 4,
+      "question": "Which cases show lymphadenopathy?",
+      "retrieved_uids": [
+        2843,
+        722,
+        3061
+      ],
+      "gold_uids": [
+        2597,
+        2843
+      ],
+      "hit": true
+    },
+    {
+      "id": 5,
+      "question": "Which cases show granulomas or calcified nodules?",
+      "retrieved_uids": [
+        778,
+        277,
+        1189
+      ],
+      "gold_uids": [
+        277,
+        778,
+        1189
+      ],
+      "hit": true
+    },
+    {
+      "id": 6,
+      "question": "Are there cases with indwelling catheters or implanted cardiac devices?",
+      "retrieved_uids": [
+        379,
+        3854,
+        2544
+      ],
+      "gold_uids": [
+        379,
+        2544,
+        3854
+      ],
+      "hit": true
+    },
+    {
+      "id": 7,
+      "question": "Which cases mention degenerative thoracic spine changes?",
+      "retrieved_uids": [
+        2634,
+        1248,
+        1411
+      ],
+      "gold_uids": [
+        226,
+        1248,
+        1399,
+        1411,
+        2634
+      ],
+      "hit": true
+    },
+    {
+      "id": 8,
+      "question": "Are there cases where image quality limited the evaluation?",
+      "retrieved_uids": [
+        1570
+      ],
+      "gold_uids": [
+        1570
+      ],
+      "hit": true
+    },
+    {
+      "id": 9,
+      "question": "Are there findings concerning for pneumonia?",
+      "retrieved_uids": [
+        722,
+        2843,
+        1092
+      ],
+      "gold_uids": [
+        2843
+      ],
+      "hit": true
+    },
+    {
+      "id": 10,
+      "question": "Which cases show right middle lobe opacity?",
+      "retrieved_uids": [
+        3280,
+        2843,
+        2741
+      ],
+      "gold_uids": [
+        3280,
+        277
+      ],
+      "hit": true
+    },
+    {
+      "id": 11,
+      "question": "Which cases show atelectasis?",
+      "retrieved_uids": [
+        3061,
+        3360,
+        705
+      ],
+      "gold_uids": [
+        1233,
+        2554,
+        3061,
+        3360
+      ],
+      "hit": true
+    },
+    {
+      "id": 12,
+      "question": "Which cases report a borderline or upper-limit heart size?",
+      "retrieved_uids": [
+        2161,
+        2741,
+        2390
+      ],
+      "gold_uids": [
+        1664,
+        2161,
+        2390,
+        3468
+      ],
+      "hit": true
+    },
+    {
+      "id": 13,
+      "question": "Are there signs of pulmonary edema?",
+      "retrieved_uids": [
+        2161,
+        722,
+        546
+      ],
+      "gold_uids": [
+        2070
+      ],
+      "hit": false
+    },
+    {
+      "id": 14,
+      "question": "Which cases show elevation of the right hemidiaphragm?",
+      "retrieved_uids": [
+        705,
+        722,
+        3598
+      ],
+      "gold_uids": [
+        705,
+        1233
+      ],
+      "hit": true
+    },
+    {
+      "id": 15,
+      "question": "Which cases are reported as a normal chest?",
+      "retrieved_uids": [
+        1511,
+        3836,
+        722
+      ],
+      "gold_uids": [
+        226,
+        722,
+        756,
+        778,
+        1042,
+        1259,
+        1335,
+        1511,
+        1603,
+        2161,
+        2212,
+        2735,
+        2741,
+        2744,
+        2786,
+        2995,
+        3200,
+        3598,
+        3663,
+        3781,
+        3836
+      ],
+      "hit": true
+    }
+  ]
+}
