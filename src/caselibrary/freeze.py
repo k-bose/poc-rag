@@ -1,12 +1,12 @@
 import argparse
-import os
 import random
 import sys
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
-DEFAULT_DATA_DIR = "/mnt/hdd-r0/plaksha-confai26/data/open-i"
+from . import config as cfg
+
 EXPECTED_UID_COUNT = 3851
 SEED = 42
 FROZEN_PATH = Path(__file__).resolve().parents[2] / "data" / "frozen_uids.json"
@@ -40,7 +40,7 @@ def main(argv=None) -> int:
     parser.add_argument("--data-dir", default=None, help="override OPENI_DATA_DIR")
     args = parser.parse_args(argv)
 
-    data_dir = args.data_dir or os.environ.get("OPENI_DATA_DIR") or DEFAULT_DATA_DIR
+    data_dir = args.data_dir or cfg.OPENI_DATA_DIR
     print(f"data dir: {data_dir}")
 
     uids = load_uids(data_dir)

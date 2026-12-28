@@ -1,11 +1,12 @@
-import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import lancedb
 import pyarrow as pa
 
-DEFAULT_LANCEDB_DIR = Path(__file__).resolve().parents[2] / "data" / "lancedb"
+from . import config as cfg
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CASES_SCHEMA = pa.schema(
     [
@@ -48,8 +49,10 @@ class CaseHit:
 
 class CaseStore:
     def __init__(self, data_dir: str | None = None):
-        resolved = data_dir or os.environ.get("LANCEDB_DIR") or str(DEFAULT_LANCEDB_DIR)
-        self._db = lancedb.connect(resolved)
+        resolved = Path(data_dir or cfg.LANCEDB_DIR)
+        if not resolved.is_absolute():
+            resolved = REPO_ROOT / resolved
+        self._db = lancedb.connect(str(resolved))
         if "cases" in self._db.table_names():
             self._table = self._db.open_table("cases")
         else:
