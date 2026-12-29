@@ -1,0 +1,6 @@
+data/lancedb/
+.env
+.venv/
+__pycache__/
+*.egg-info/
+.codegraph/

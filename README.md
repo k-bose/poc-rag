@@ -1,93 +1,123 @@
-# poc-rag
+# Case Library RAG — fully on-prem PoC
 
+A small, real, working RAG case library over chest X-ray report text (Open-I,
+3,851 de-identified reports). Built as a working slice of the
+**AI-Augmented Island Case Library** (Module 2) of the ICMR-funded
+[TARANG-AI](https://aniims.res.in) project at ANIIMS — and as a reference for
+the PRS-II post.
 
+**Everything runs on one machine.** Local embeddings (in-process CPU), local
+LLM (llama.cpp, OpenAI-compatible), embedded vector store (LanceDB). No cloud
+APIs, no hosted services, no data egress — a hard constraint, not a preference:
+the deployment target is an island hospital with unreliable connectivity.
 
-## Getting started
+## What it does
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- Ingests the first N frozen uids from the Open-I dataset (image bytes never
+  read — pyarrow column projection on text fields only).
+- Answers questions like *"Which cases show pleural effusion?"* with
+  `[uid]`-cited responses, showing the source cases in a side panel.
+- Enforces a **sign-off gate**: cases can be flipped `approved ↔ pending` in
+  the WebUI; pending cases drop out of retrieval immediately, no re-index.
+- Enforces a **relevance gate**: below a cosine threshold the system returns a
+  canned "no relevant case" reply instead of calling the LLM on weak evidence.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Architecture
 
 ```
-cd existing_repo
-git remote add origin http://100.96.35.15/k-bose/poc-rag.git
-git branch -M main
-git push -uf origin main
+parquet shards ──▶ freeze.py ──▶ data/frozen_uids.json (committed, seed-42 shuffle)
+                          │
+                          ▼
+        ingest.py ──▶ embedder (embeddinggemma-300m-medical, CPU, 768-d)
+                          │
+                          ▼
+              LanceDB table `cases` (store.py)  ◀── config.py (env-driven)
+                          │
+        ┌─────────────────┴──────────────┐
+        ▼                                ▼
+   rag.py (answer)                  eval.py (hit-rate@k)
+   retrieve → llama.cpp :8083       retrieval-only, zero LLM calls
+        │
+        ▼
+   app.py (Gradio WebUI, :7860)
 ```
 
-## Integrate with your tools
+[Interactive diagram](docs/figures/pipeline-flow.mmd) · [rendered](docs/figures/pipeline-flow.png)
 
-* [Set up project integrations](http://100.96.35.15/k-bose/poc-rag/-/settings/integrations)
+## Key decisions (and the trade-offs)
 
-## Collaborate with your team
+| Decision | Why | Trade-off |
+|---|---|---|
+| **LanceDB** (embedded) over Chroma / Qdrant-local / FAISS | Disk-based columnar, exact search at our scale (no ANN caveats), filters + persistence built in; indexes 50 or 2.5M cases with zero code change | Younger ecosystem; `pylance` needed for some read paths |
+| **Ingest = Option A** (full re-run of first N, idempotent upsert on `uid`) | Deterministic embeddings → identical vectors; upsert merges; corpus never shrinks; no delta bookkeeping | Re-embeds what's already indexed (cheap at this scale) |
+| **CPU embeddings, in-process** | Spec constraint (on-prem, no GPU dependency); 300M model embeds 50 texts in seconds | Slower than GPU — irrelevant at ≤3,851 docs |
+| **Retrieval guard in code** (`RETRIEVAL_MIN_SCORE` = 0.30, slider in UI) | Zero survivors → canned reply, no LLM call on weak evidence; threshold visible and tunable live | 0.30 is a starting point, not a calibrated value — eval measures the cost |
+| **Status filter *before* vector search** | Sign-off gate is absolute: a pending case is invisible, no fallback to unfiltered search | None at this scale |
+| **No RAG framework** — plain `openai` client + ~100 lines | The whole pipeline is ~600 lines; every step is inspectable in an interview | You write the glue yourself |
+| **Frozen uid list committed to git** | The ingest order is an audit artifact: reproducible, diffable, never reshuffled | 22KB JSON in the repo (fine) |
+| **pip over uv** for environment management | Already in use on the build host; `pyproject.toml` keeps it reproducible | One less tool in the story |
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Results
 
-## Test and Deploy
+**Retrieval (the part that's measurable without an LLM in the loop):**
 
-Use the built-in continuous integration in GitLab.
+- **hit-rate@3 = 80% (12/15)** on 15 gold questions authored from the actual
+  50 ingested texts (`eval/results.json`, committed). The 3 misses are
+  instructive: "cardiomegaly" retrieves *normal-heart-size* cases (the question
+  is about the heart, so heart-size discussion wins on embedding similarity),
+  and hedged language ("*may represent* mild pulmonary edema") embeds weakly.
+- **Incremental demo:** a question gold-mapped to a case in uids 51–70
+  (*"Which cases show left upper lobe pneumonia?"* → uid 1157) **misses at 50
+  cases and hits after Ingest +20** — the library grows live.
+- **50-case ingest runs in seconds** once the embedding model is cached
+  (image columns are never loaded).
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+The generation quality is the LLM's; the retrieval evidence behind every answer
+is cited as `[uid]` and inspectable in the Sources panel.
 
-***
+## Runbook
 
-# Editing this README
+```bash
+cd /mnt/hdd-r0/Projects/poc-rag
+python -m venv .venv && .venv/bin/pip install -e .
+cp .env.example .env
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+.venv/bin/python -m caselibrary.freeze             # once; skips if data/frozen_uids.json exists (it's committed)
+.venv/bin/python -m caselibrary.ingest --count 50  # ~1.21GB one-time model download on first run
+.venv/bin/python -m caselibrary.eval               # → eval/results.json (hit-rate@3)
+.venv/bin/python app.py                            # → http://localhost:7860
+```
 
-## Suggestions for a good README
+In the WebUI: chat → **Ingest +20** (50→70) → ask the incremental question →
+toggle a case to `pending` and watch it drop out of retrieval → slide the
+threshold to 1.0 for the canned "no relevant case" reply.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Requires: a llama.cpp OpenAI-compatible server at `:8083`
+(`Qwen4-35B-A3B`; fallback `:8084` `Qwen3.8-27B-Q8` is a manual `.env` change —
+no automatic failover by design) and the Open-I dataset at
+`/mnt/hdd-r0/plaksha-confai26/data/open-i/`.
 
-## Name
-Choose a self-explaining name for your project.
+## Repo layout
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```
+├── README.md                  # this file
+├── pyproject.toml             # pip-managed deps (pip install -e .)
+├── .env.example
+├── app.py                     # Gradio WebUI (single file, no JS)
+├── data/frozen_uids.json      # committed audit artifact (3,851 uids, seed 42)
+├── src/caselibrary/
+│   ├── config.py              # env-driven settings
+│   ├── freeze.py              # uid freeze (run once)
+│   ├── ingest.py              # Option A idempotent ingest
+│   ├── embedder.py            # lazy singleton, CPU-pinned
+│   ├── store.py               # CaseStore over LanceDB
+│   ├── rag.py                 # retrieve + generate, [uid] citations
+│   └── eval.py                # retrieval-only hit-rate@k
+├── eval/                      # gold questions + committed results
+├── spec/                      # agent-facing build specs (00–07, 99 decision log)
+└── docs/PoC.md                # owner reference (the *why*)
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+**Not built (deliberate scope):** auth/roles, real sign-off workflow
+(approval trail, comments), case editing, synthetic cases, multi-conversation
+history, X-ray image display, Docker. All of it is a roadmap line, not code.

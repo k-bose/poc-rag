@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "caselibrary"
+version = "0.1.0"
+description = "Fully on-prem RAG case library over Open-I chest X-ray reports (TARANG-AI Module 2 PoC)"
+requires-python = ">=3.11"
+dependencies = [
+    "pyarrow",
+    "sentence-transformers",
+    "lancedb",
+    "pylance",
+    "openai",
+    "gradio",
+    "python-dotenv",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
